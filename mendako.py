@@ -464,6 +464,18 @@ class MendakoTank(QWidget):
                     self.spin_angle = 0.0
             self.mx = min(max(self.mx, 58), 192)
             self.my = min(max(self.my, 66), 134)
+        else:
+            # 停止中も、ゆっくり水槽の中を漂う
+            dx, dy = self.tx - self.mx, self.ty - self.my
+            dist = math.hypot(dx, dy)
+            if dist < 5 or now >= self.mode_until:
+                self.tx = random.uniform(64, 186)
+                self.ty = random.uniform(70, 130)
+                self.mode_until = now + random.uniform(5.0, 9.0)
+            else:
+                step = min(dist, 9.0 * dt)
+                self.mx += dx / dist * step
+                self.my += dy / dist * step
         self.update()
 
     def _choose_mode(self, now):

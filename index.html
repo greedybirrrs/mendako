@@ -119,7 +119,7 @@
     <a class="dl" href="https://github.com/greedybirrrs/mendako/archive/refs/heads/main.zip">Windows版をダウンロード</a>
   </section>
 
-  <footer><a href="https://github.com/greedybirrrs/mendako">GitHub: greedybirrrs/mendako</a></footer>
+  <footer>v3 泳ぎ回る版 ・ <a href="https://github.com/greedybirrrs/mendako">GitHub: greedybirrrs/mendako</a></footer>
 </main>
 
 <script>
@@ -208,7 +208,9 @@ const swim = {
   last: performance.now(),
 };
 function chooseMode(now) {
-  const modes = ['swim','swim','dash','loop','zigzag','spin','rest','corner'];
+  const modes = running
+    ? ['swim','swim','dash','loop','zigzag','spin','rest','corner']
+    : ['swim','swim','rest'];
   swim.mode = modes[Math.floor(Math.random() * modes.length)];
   swim.tx = 0.24 + Math.random() * 0.52;
   swim.ty = 0.32 + Math.random() * 0.36;
@@ -236,9 +238,9 @@ function swimFrame(now) {
   const dt = Math.min(0.05, (now - swim.last) / 1000);
   swim.last = now;
   const t = now / 1000;
-  if (running) {
+  {
     if (now >= swim.until) chooseMode(now);
-    const speedScale = phase === 'work' ? 1 : 0.62;
+    const speedScale = !running ? 0.22 : (phase === 'work' ? 1 : 0.62);
     if (swim.mode === 'loop') {
       swim.loopA += dt * 2.7 * speedScale;
       const nx = swim.loopCx + Math.cos(swim.loopA) * swim.loopR;
