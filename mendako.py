@@ -318,6 +318,10 @@ class MendakoTank(QWidget):
         self.tx, self.ty = self.mx, self.my
         self.wait_until = 0.0
         self.facing = 1
+        self.mode = "swim"        # swim/dash/loop/zigzag/spin/rest
+        self.mode_until = 0.0
+        self.spin_angle = 0.0
+        self.loop_cx, self.loop_cy, self.loop_r, self.loop_a = 125.0, 100.0, 34.0, 0.0
         self.t0 = time.monotonic()
         self.bubbles = [self._new_bubble(random.uniform(0, 170)) for _ in range(14)]
         self.message = ""
@@ -418,25 +422,71 @@ class MendakoTank(QWidget):
             if b["y"] < 34:
                 self.bubbles[i] = self._new_bubble()
 
-        # めんだこ：タイマー動作中だけ、ぷかぷか漂うように泳ぐ
+        # めんだこ：タイマー動作中だけ、水槽いっぱいにいろんな動きで泳ぐ
         if self.running:
-            dx, dy = self.tx - self.mx, self.ty - self.my
-            dist = math.hypot(dx, dy)
-            if dist < 4:
-                if now >= self.wait_until:
-                    self.tx = random.uniform(64, 186)
-                    self.ty = random.uniform(72, 128)
-                    self.wait_until = now + random.uniform(1.2, 3.0)
+            if now >= self.mode_until:
+                self._choose_mode(now)
+            if self.mode == "loop":
+                self.loop_a += dt * (2.6 if self.phase == "work" else 1.7)
+                nx = self.loop_cx + math.cos(self.loop_a) * self.loop_r
+                ny = self.loop_cy + math.sin(self.loop_a) * self.loop_r * 0.62
+                if abs(nx - self.mx) > 0.4:
+                    self.facing = 1 if nx > self.mx else -1
+                self.mx, self.my = nx, ny
+            elif self.mode == "rest":
+                pass  # ぷかぷか浮かんでひと休み（上下動は描画側）
             else:
-                # 近づくほどゆっくりになる、浮遊感のある動き
-                speed = min(30.0, 7.0 + dist * 0.38)
-                step = min(dist, speed * dt)
-                sway = math.sin(now * 1.7) * 2.2 * dt  # 横ゆれ
-                self.mx += dx / dist * step + sway
-                self.my += dy / dist * step
-                if abs(dx) > 4:
-                    self.facing = 1 if dx > 0 else -1
+                dx, dy = self.tx - self.mx, self.ty - self.my
+                dist = math.hypot(dx, dy)
+                if dist < 5:
+                    self.mode_until = 0.0  # 着いたら次の動きへ
+                else:
+                    base = 58.0 if self.mode == "dash" else 38.0
+                    if self.phase != "work":
+                        base *= 0.65
+                    speed = min(base, 13.0 + dist * 0.75)
+                    step = min(dist, speed * dt)
+                    self.mx += dx / dist * step
+                    self.my += dy / dist * step
+                    if self.mode == "zigzag":
+                        # 進行方向と直角に大きくゆれて、ジグザグ泳ぐ
+                        sway = math.sin(now * 6.5) * 34 * dt
+                        self.mx += -dy / dist * sway
+                        self.my += dx / dist * sway
+                    if abs(dx) > 4:
+                        self.facing = 1 if dx > 0 else -1
+            if self.mode == "spin":
+                self.spin_angle = (self.spin_angle + dt * 330) % 360
+            elif self.spin_angle:
+                # くるんと回り切ってから戻す
+                self.spin_angle = (self.spin_angle + dt * 330) % 360
+                if self.spin_angle < dt * 330:
+                    self.spin_angle = 0.0
+            self.mx = min(max(self.mx, 58), 192)
+            self.my = min(max(self.my, 66), 134)
         self.update()
+
+    def _choose_mode(self, now):
+        # 同じ動きが続かないよう、重み付きでランダムに選ぶ
+        modes = ["swim", "swim", "dash", "loop", "zigzag", "spin", "rest"]
+        self.mode = random.choice(modes)
+        self.tx = random.uniform(60, 190)
+        self.ty = random.uniform(68, 132)
+        if self.mode == "loop":
+            self.loop_cx = random.uniform(88, 162)
+            self.loop_cy = random.uniform(84, 118)
+            self.loop_r = random.uniform(26, 44)
+            self.loop_a = math.atan2(self.my - self.loop_cy,
+                                     (self.mx - self.loop_cx) or 1)
+            self.mode_until = now + random.uniform(2.6, 4.2)
+        elif self.mode == "dash":
+            self.mode_until = now + random.uniform(1.2, 2.2)
+        elif self.mode == "spin":
+            self.mode_until = now + random.uniform(1.1, 1.6)
+        elif self.mode == "rest":
+            self.mode_until = now + random.uniform(1.0, 2.0)
+        else:
+            self.mode_until = now + random.uniform(2.2, 4.0)
 
     # -- 操作 ---------------------------------------------------------------
     def mousePressEvent(self, event):
@@ -636,7 +686,7 @@ class MendakoTank(QWidget):
         p.translate(self.mx, self.my + bob)
         # ゆらゆら傾いて、もちもち伸び縮みする
         tilt = math.sin(t * 1.15) * (3.2 if self.running else 1.2)
-        p.rotate(tilt * self.facing)
+        p.rotate(tilt * self.facing + self.spin_angle)
         squash = math.sin(t * 2.3) * (0.028 if self.running else 0.012)
         p.scale(1 + squash, 1 - squash)
         p.drawPixmap(QRectF(-w / 2, -h / 2, w, h), pm, QRectF(pm.rect()))
